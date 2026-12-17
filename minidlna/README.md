@@ -102,3 +102,60 @@ docker run -d \
   -e MINIDLNA_NOTIFY_INTERVAL=30 \
   vladgh/minidlna
 ```
+
+### Running unprivileged and read-only
+
+The container supports running as a non-root user with a read-only root filesystem and all Linux capabilities dropped—without overriding the entrypoint.
+
+Mount a writable volume at `/minidlna` (or a custom `DATA_DIR`) for the database cache, logs, PID file, and generated configuration. When running as non-root, ensure the mounted volume ownership matches the chosen UID/GID (`chown` is skipped when not running as root):
+
+```sh
+docker run -d \
+  --net=host \
+  --read-only \
+  --user 1000:1000 \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges:true \
+  -v <writable data dir on host>:/minidlna \
+  -v <media dir on host>:/media:ro \
+  -e MINIDLNA_MEDIA_DIR=/media \
+  -e MINIDLNA_FRIENDLY_NAME=MyMini \
+  vladgh/minidlna
+```
+
+You can also mount a static read-only `minidlna.conf` at `/etc/minidlna.conf` (or another path specified via `CONFIG_FILE`). When the config file is read-only, `MINIDLNA_*` environment variable generation is skipped automatically:
+
+```sh
+docker run -d \
+  --net=host \
+  --read-only \
+  --user 1000:1000 \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges:true \
+  -v <writable data dir on host>:/minidlna \
+  -v <path to minidlna.conf>:/etc/minidlna.conf:ro \
+  -v <media dir on host>:/media:ro \
+  vladgh/minidlna
+```
+
+In Kubernetes, use the default entrypoint with `hostNetwork: true`, a writable volume at `/minidlna` (with `fsGroup` matching `runAsGroup`), and either `MINIDLNA_*` environment variables or a read-only `ConfigMap` mounted at `/etc/minidlna.conf`:
+
+```yaml
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+```
+
+Optional runtime path overrides (none of these are written to `minidlna.conf`):
+
+- `DATA_DIR`: Writable directory for cache, logs, PID file, and fallback config (default: `/minidlna`)
+- `CONFIG_FILE`: Explicit config file path (defaults to `/etc/minidlna.conf` if present or `/etc` is writable, otherwise `${DATA_DIR}/minidlna.conf`)
+- `PIDFILE`: PID file path (default: `${DATA_DIR}/minidlna.pid`)
