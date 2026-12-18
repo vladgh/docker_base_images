@@ -11,20 +11,23 @@ IFS=$'\n\t'
 export TZ="${TZ:-}"
 export PUID="${PUID:-100}"
 export PGID="${PGID:-101}"
-export PIDFILE='/minidlna/minidlna.pid'
+export PIDFILE="${PIDFILE:-/minidlna/minidlna.pid}"
+export CONFFILE="${CONFFILE:-/minidlna/minidlna.conf}"
 export FORCE_SCAN="${FORCE_SCAN:-false}"
 export FORCE_REBUILD="${FORCE_REBUILD:-false}"
 
 # Remove old pid if it exists
 [ -f "$PIDFILE" ] && rm -f "$PIDFILE"
 
-echo '=== Set user and group identifier'
-groupmod --non-unique --gid "$PGID" minidlna
-usermod --non-unique --uid "$PUID" minidlna
+if [[ "$(id -u)" -eq 0 && -w /etc ]]; then
+  echo '=== Set user and group identifier'
+  groupmod --non-unique --gid "$PGID" minidlna
+  usermod --non-unique --uid "$PUID" minidlna
 
-if [[ -n "$TZ" ]]; then
-  echo '=== Set timezone'
-  setup-timezone -z "$TZ"
+  if [[ -n "$TZ" ]]; then
+    echo '=== Set timezone'
+    setup-timezone -z "$TZ"
+  fi
 fi
 
 echo '=== Set standard configuration'
@@ -40,23 +43,28 @@ if [[ ! "$MINIDLNA_ROOT_CONTAINER" =~ ^(\.|B|M|V|P)$ ]]; then
   export MINIDLNA_ROOT_CONTAINER="."
 fi
 
-echo '=== Set configuration from environment variables'
-: > /etc/minidlna.conf
-for VAR in $(env); do
-  if [[ "$VAR" =~ ^MINIDLNA_ ]]; then
-    if [[ "$VAR" =~ ^MINIDLNA_MEDIA_DIR ]]; then
-      minidlna_name='media_dir'
-    else
-      minidlna_name=$(echo "$VAR" | sed -r "s/MINIDLNA_(.*)=.*/\\1/g" | tr '[:upper:]' '[:lower:]')
-    fi
-    minidlna_value=$(echo "$VAR" | sed -r "s/.*=(.*)/\\1/g")
-    echo "${minidlna_name}=${minidlna_value}" >> /etc/minidlna.conf
-  fi
-done
-
-echo '=== Set permissions'
 mkdir -p /minidlna/ "${MINIDLNA_DB_DIR}" "${MINIDLNA_LOG_DIR}"
-chown -R "${PUID}:${PGID}" /minidlna/ "${MINIDLNA_DB_DIR}" "${MINIDLNA_LOG_DIR}"
+
+if [[ ! -e "$CONFFILE" || -w "$CONFFILE" ]]; then
+  echo '=== Set configuration from environment variables'
+  : > "$CONFFILE"
+  for VAR in $(env); do
+    if [[ "$VAR" =~ ^MINIDLNA_ ]]; then
+      if [[ "$VAR" =~ ^MINIDLNA_MEDIA_DIR ]]; then
+        minidlna_name='media_dir'
+      else
+        minidlna_name=$(echo "$VAR" | sed -r "s/MINIDLNA_(.*)=.*/\\1/g" | tr '[:upper:]' '[:lower:]')
+      fi
+      minidlna_value=$(echo "$VAR" | sed -r "s/.*=(.*)/\\1/g")
+      echo "${minidlna_name}=${minidlna_value}" >> "$CONFFILE"
+    fi
+  done
+fi
+
+if [[ "$(id -u)" -eq 0 ]]; then
+  echo '=== Set permissions'
+  chown -R "${PUID}:${PGID}" /minidlna/ "${MINIDLNA_DB_DIR}" "${MINIDLNA_LOG_DIR}"
+fi
 
 echo '=== Generate scan/rebuild flags'
 if [[ "$FORCE_SCAN" == true ]]; then
@@ -67,4 +75,8 @@ if [[ "$FORCE_REBUILD" == true ]]; then
 fi
 
 echo '=== Start daemon'
-exec su-exec minidlna /usr/sbin/minidlnad -P "$PIDFILE" -S "$@"
+if [[ "$(id -u)" -eq 0 ]]; then
+  exec su-exec "${PUID}:${PGID}" /usr/sbin/minidlnad -f "$CONFFILE" -P "$PIDFILE" -S "$@"
+else
+  exec /usr/sbin/minidlnad -f "$CONFFILE" -P "$PIDFILE" -S "$@"
+fi

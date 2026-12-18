@@ -102,3 +102,20 @@ docker run -d \
   -e MINIDLNA_NOTIFY_INTERVAL=30 \
   vladgh/minidlna
 ```
+
+### Running unprivileged and read-only
+
+Mount a writable `/minidlna` volume owned by the chosen UID/GID (or mount a read-only config via `CONFFILE`):
+
+```sh
+docker run -d \
+  --net=host \
+  --read-only \
+  --user 1000:1000 \
+  --cap-drop=ALL \
+  -v <data dir on host>:/minidlna \
+  -v <media dir on host>:/media:ro \
+  -e MINIDLNA_MEDIA_DIR=/media \
+  -e MINIDLNA_FRIENDLY_NAME=MyMini \
+  vladgh/minidlna
+```
