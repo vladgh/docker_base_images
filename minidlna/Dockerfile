@@ -1,7 +1,7 @@
 FROM alpine:3
 LABEL maintainer "Vlad Ghinea vlad@ghn.me"
 
-ARG MINIDLNA_VERSION=1.3.3-r3
+ARG MINIDLNA_VERSION=1.3.3-r5
 
 # Install
 RUN apk --no-cache add bash curl minidlna=${MINIDLNA_VERSION} minidlna-lang=${MINIDLNA_VERSION} \
