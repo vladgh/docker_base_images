@@ -105,7 +105,7 @@ docker run -d \
 
 ### Running unprivileged and read-only
 
-Mount a writable volume at `/minidlna` owned by the chosen UID/GID (and optionally a read-only config at `/etc/minidlna.conf` or `CONFIG_FILE`):
+Mount a writable `/minidlna` volume owned by the chosen UID/GID (or mount a read-only config via `CONFFILE`):
 
 ```sh
 docker run -d \
@@ -119,5 +119,3 @@ docker run -d \
   -e MINIDLNA_FRIENDLY_NAME=MyMini \
   vladgh/minidlna
 ```
-
-When running as non-root or with a read-only root filesystem, `chown` and `/etc` modifications are skipped and configuration is written to `/minidlna/minidlna.conf` unless a read-only `/etc/minidlna.conf` (or `CONFIG_FILE`) is mounted.

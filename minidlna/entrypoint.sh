@@ -12,7 +12,7 @@ export TZ="${TZ:-}"
 export PUID="${PUID:-100}"
 export PGID="${PGID:-101}"
 export PIDFILE="${PIDFILE:-/minidlna/minidlna.pid}"
-export CONFIG_FILE="${CONFIG_FILE:-}"
+export CONFFILE="${CONFFILE:-/minidlna/minidlna.conf}"
 export FORCE_SCAN="${FORCE_SCAN:-false}"
 export FORCE_REBUILD="${FORCE_REBUILD:-false}"
 
@@ -43,17 +43,11 @@ if [[ ! "$MINIDLNA_ROOT_CONTAINER" =~ ^(\.|B|M|V|P)$ ]]; then
   export MINIDLNA_ROOT_CONTAINER="."
 fi
 
-if [[ -z "$CONFIG_FILE" ]]; then
-  if [[ -e /etc/minidlna.conf || -w /etc ]]; then
-    CONFIG_FILE='/etc/minidlna.conf'
-  else
-    CONFIG_FILE='/minidlna/minidlna.conf'
-  fi
-fi
+mkdir -p /minidlna/ "${MINIDLNA_DB_DIR}" "${MINIDLNA_LOG_DIR}"
 
-if [[ -w "$CONFIG_FILE" || ( ! -e "$CONFIG_FILE" && -w "$(dirname "$CONFIG_FILE")" ) ]]; then
+if [[ ! -e "$CONFFILE" || -w "$CONFFILE" ]]; then
   echo '=== Set configuration from environment variables'
-  : > "$CONFIG_FILE"
+  : > "$CONFFILE"
   for VAR in $(env); do
     if [[ "$VAR" =~ ^MINIDLNA_ ]]; then
       if [[ "$VAR" =~ ^MINIDLNA_MEDIA_DIR ]]; then
@@ -62,16 +56,13 @@ if [[ -w "$CONFIG_FILE" || ( ! -e "$CONFIG_FILE" && -w "$(dirname "$CONFIG_FILE"
         minidlna_name=$(echo "$VAR" | sed -r "s/MINIDLNA_(.*)=.*/\\1/g" | tr '[:upper:]' '[:lower:]')
       fi
       minidlna_value=$(echo "$VAR" | sed -r "s/.*=(.*)/\\1/g")
-      echo "${minidlna_name}=${minidlna_value}" >> "$CONFIG_FILE"
+      echo "${minidlna_name}=${minidlna_value}" >> "$CONFFILE"
     fi
   done
-else
-  echo "=== Using read-only configuration (${CONFIG_FILE})"
 fi
 
-echo '=== Set permissions'
-mkdir -p /minidlna/ "${MINIDLNA_DB_DIR}" "${MINIDLNA_LOG_DIR}"
 if [[ "$(id -u)" -eq 0 ]]; then
+  echo '=== Set permissions'
   chown -R "${PUID}:${PGID}" /minidlna/ "${MINIDLNA_DB_DIR}" "${MINIDLNA_LOG_DIR}"
 fi
 
@@ -85,7 +76,7 @@ fi
 
 echo '=== Start daemon'
 if [[ "$(id -u)" -eq 0 ]]; then
-  exec su-exec "${PUID}:${PGID}" /usr/sbin/minidlnad -f "$CONFIG_FILE" -P "$PIDFILE" -S "$@"
+  exec su-exec "${PUID}:${PGID}" /usr/sbin/minidlnad -f "$CONFFILE" -P "$PIDFILE" -S "$@"
 else
-  exec /usr/sbin/minidlnad -f "$CONFIG_FILE" -P "$PIDFILE" -S "$@"
+  exec /usr/sbin/minidlnad -f "$CONFFILE" -P "$PIDFILE" -S "$@"
 fi
